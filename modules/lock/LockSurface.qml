@@ -36,8 +36,8 @@ WlSessionLockSurface {
         ParallelAnimation {
             Anim {
                 target: lockContent
-                properties: "implicitWidth,implicitHeight"
-                to: lockContent.size
+                property: "expansion"
+                to: 0
             }
             Anim {
                 target: lockBg
@@ -144,13 +144,8 @@ WlSessionLockSurface {
                 }
                 Anim {
                     target: lockContent
-                    property: "implicitWidth"
-                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult * lockContent.Tokens.sizes.lock.ratio
-                }
-                Anim {
-                    target: lockContent
-                    property: "implicitHeight"
-                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult
+                    property: "expansion"
+                    to: 1
                 }
             }
         }
@@ -199,10 +194,15 @@ WlSessionLockSurface {
 
         readonly property int size: lockIcon.implicitHeight + Tokens.padding.large * 4
         readonly property int radius: size / 4 * Tokens.rounding.scale
+        readonly property int margin: Tokens.padding.extraLargeIncreased
+        readonly property bool portrait: parent.height > parent.width
+        readonly property real panelHeight: Math.max(0, Math.min(parent.height - margin * 2, parent.height * (portrait ? 1 : Tokens.sizes.lock.heightMult)))
+        readonly property real panelWidth: Math.max(0, Math.min(panelHeight * Tokens.sizes.lock.ratio, parent.width - margin * 2))
+        property real expansion: 0
 
         anchors.centerIn: parent
-        implicitWidth: size
-        implicitHeight: size
+        implicitWidth: size + (panelWidth - size) * expansion
+        implicitHeight: size + (panelHeight - size) * expansion
 
         visible: Config.lock.enabled
         rotation: 180
@@ -237,10 +237,12 @@ WlSessionLockSurface {
             id: content
 
             anchors.centerIn: parent
-            width: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult * Tokens.sizes.lock.ratio - Tokens.padding.extraLargeIncreased
-            height: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult - Tokens.padding.extraLargeIncreased
+            width: Math.max(0, lockContent.panelWidth - lockContent.margin)
+            height: Math.max(0, lockContent.panelHeight - lockContent.margin)
 
             lock: root
+            portrait: lockContent.portrait
+            surfaceHeight: lockContent.parent.height
             opacity: 0
             scale: 0
         }

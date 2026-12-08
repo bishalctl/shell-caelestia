@@ -46,9 +46,15 @@ ColumnLayout {
             opacity: Notifs.list.length > 0 && !Config.lock.hideNotifs ? 0 : 1
 
             sourceComponent: ColumnLayout {
+                id: emptyState
+
                 spacing: Tokens.spacing.largeIncreased
 
                 Image {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.maximumWidth: clipRect.width * 0.8
+                    Layout.maximumHeight: Math.max(0, clipRect.height - emptyLabel.implicitHeight - emptyState.spacing)
+
                     asynchronous: true
                     source: Paths.absolutePath(Config.paths.lockNoNotifsPic)
                     fillMode: Image.PreserveAspectFit
@@ -62,10 +68,14 @@ ColumnLayout {
                 }
 
                 StyledText {
+                    id: emptyLabel
+
                     Layout.alignment: Qt.AlignHCenter
+                    Layout.maximumWidth: clipRect.width
                     text: Config.lock.hideNotifs ? Tr.tr("Unlock for notifications") : Tr.tr("No notifications")
                     color: Colours.palette.m3outlineVariant
                     font: Tokens.font.mono.builders.large.weight(Font.Medium).build()
+                    elide: Text.ElideRight
                 }
             }
 
