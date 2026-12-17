@@ -183,7 +183,16 @@ When it is on, two independent options control the other idle actions:
 | Off | Off | Keeps the screen on without automatically locking. |
 
 The choices persist across toggles, shell restarts and reboots. Turning Keep awake off
-restores the configured idle actions. Fullscreen windows do not enable Keep awake.
+restores the configured idle actions.
+
+A video playing fullscreen on any visible monitor pauses automatic locking, blanking and
+sleep without changing **Keep awake**. Pausing, stopping, leaving fullscreen or switching
+away starts fresh timeouts. The shell matches MPRIS playback to the fullscreen window.
+For browsers that share a player across tabs, it uses the window's video or idle-inhibitor
+signals and the track title. A player without MPRIS can still inhibit idle through a
+Wayland inhibitor on a video surface or a desktop app classified as Video. Detection is
+best effort when a player omits these signals or reports audio and video identically.
+
 Controller input is monitored globally, so playing a game on an unfocused monitor resets
 idle timers just like keyboard/mouse input. Connected but unused controllers, initial device
 state, and stick noise do not keep the session awake. Deliberately held controls count as
@@ -198,9 +207,9 @@ For scripts, `caelestia shell idleInhibitor` exposes `toggle`, `enable`, `disabl
 `canLock`, `canScreenBlank`, `setCanLock <bool>` and `setCanScreenBlank <bool>`.
 `isInhibiting` reports the full Wayland inhibitor, which is needed only when both options are off.
 Automatic idle actions should be owned by the shell: duplicate hypridle listeners or logind
-`IdleAction` timers cannot honor these per-action preferences. Set each timeout's
-`respectInhibitors` to `false` if idle should depend only on user input, even when an app
-requests a Wayland idle inhibitor; the manual Keep awake choices are always enforced locally.
+`IdleAction` timers cannot honor these per-action preferences. To also pause timers for
+any playing MPRIS session, enable `inhibitWhenAudio`. To honor all Wayland idle inhibitors,
+enable `respectInhibitors` on the relevant timeouts. Both default to `false`.
 
 ## Updating
 
@@ -460,7 +469,7 @@ For example, to automatically hide the bar on the monitor named `DP-1`:
         },
         "idle": {
             "lockBeforeSleep": true,
-            "inhibitWhenAudio": true,
+            "inhibitWhenAudio": false,
             "inhibitWhenCharging": false,
             "timeouts": [
                 {
@@ -468,7 +477,7 @@ For example, to automatically hide the bar on the monitor named `DP-1`:
                     "idleAction": "lock",
                     "inhibitWhenAudio": false,
                     "inhibitWhenCharging": false,
-                    "respectInhibitors": true
+                    "respectInhibitors": false
                 },
                 {
                     "timeout": 300,

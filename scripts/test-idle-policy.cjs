@@ -7,6 +7,8 @@ const vm = require("node:vm");
 
 const source = readFileSync(join(__dirname, "../services/KeepAwake.qml"), "utf8");
 const monitorsSource = readFileSync(join(__dirname, "../daemons/IdleMonitors.qml"), "utf8");
+const video = vm.createContext({});
+vm.runInContext(readFileSync(join(__dirname, "../daemons/FullscreenVideo.js"), "utf8").replace(/^\.pragma library\s*/, ""), video);
 const timeouts = [
     { idleAction: "lock", timeout: 900 },
     { idleAction: "dpms off", returnAction: "dpms on", timeout: 1200 },
@@ -35,7 +37,7 @@ function policy() {
         Object.defineProperty(root, name, { get: () => vm.runInContext(expression, context) });
         Object.defineProperty(context, name, { get: () => root[name] });
     }
-    const monitors = { hasPlayer: false, isCharging: false };
+    const monitors = { hasPlayer: false, playingFullscreenVideo: false, isCharging: false };
     const monitorContext = vm.createContext({ KeepAwake: root, GlobalConfig: { general: { idle } }, root: monitors });
     for (const name of ["hasPlayer", "isCharging"])
         Object.defineProperty(monitorContext, name, { get: () => monitors[name] });
@@ -127,4 +129,74 @@ test("audio, charging and disabled timeout settings remain independent", () => {
     assert.equal(p.watching(timeouts[0]), true);
     assert.equal(p.watching({ idleAction: "lock", inhibitWhenCharging: true }), false);
     assert.equal(p.watching({ idleAction: "lock", enabled: false }), false);
+});
+
+const browser = { class: "helium", pid: 42, title: "Example - YouTube - Helium", fullscreen: 2 };
+const player = {
+    dbusName: "org.mpris.MediaPlayer2.chromium.instance42",
+    isPlaying: true, trackTitle: "Example", metadata: {}, supportedMimeTypes: []
+};
+const workspace = (...clients) => ({ toplevels: { values: clients.map(lastIpcObject => ({ lastIpcObject })) } });
+const monitor = (...clients) => ({ lastIpcObject: {}, activeWorkspace: workspace(...clients) });
+
+test("playing video on a second monitor stops every timer independently of manual Keep Awake", () => {
+    const p = policy();
+    const session = { ...player };
+    const screens = [monitor({ class: "game", fullscreen: 2 }), monitor(browser)];
+    function watching() {
+        p.monitors.playingFullscreenVideo = video.fullscreenClients(screens, []).some(c => video.playing(c, [session], ["WebBrowser"]));
+        return timeouts.map(t => p.watching({ ...t, respectInhibitors: false }));
+    }
+    assert.deepEqual(watching(), [false, false, false]);
+    assert.equal(p.root.enabled, false);
+    session.isPlaying = false;
+    assert.deepEqual(watching(), [true, true, true]);
+    p.state.inhibitIdle = true;
+    session.isPlaying = true;
+    assert.deepEqual(watching(), [false, false, false]);
+    screens[1] = monitor({ ...browser, fullscreen: 0 });
+    assert.deepEqual(watching(), [true, false, false]);
+    assert.equal(p.root.enabled, true);
+});
+
+test("only visible fullscreen windows on the displayed workspaces count", () => {
+    for (const state of [{ fullscreen: 0 }, { fullscreen: 1 }, { mapped: false }, { hidden: true }, { visible: false }])
+        assert.equal(video.fullscreenClients([monitor({ ...browser, ...state })], []).length, 0);
+    const output = monitor(browser);
+    output.lastIpcObject.disabled = true;
+    assert.equal(video.fullscreenClients([output], []).length, 0);
+    output.lastIpcObject = { specialWorkspace: { name: "special:overlay" } };
+    const overlay = { name: "special:overlay", ...workspace() };
+    assert.equal(video.fullscreenClients([output], [overlay]).length, 0);
+    overlay.toplevels = workspace(browser).toplevels;
+    assert.equal(video.fullscreenClients([output], [overlay]).length, 1);
+    assert.equal(video.fullscreenClients([monitor()], [overlay]).length, 0);
+});
+
+test("a different browser process, background tab, or unrelated audio cannot inhibit fullscreen", () => {
+    const playing = (window, session) => video.playing(window, [session], ["WebBrowser"]);
+    assert.equal(playing(browser, player), true);
+    assert.equal(playing({ ...browser, pid: 123 }, player), false);
+    assert.equal(playing({ ...browser, title: "Mail - Helium" }, player), false);
+    assert.equal(playing(browser, { ...player, dbusName: "org.mpris.MediaPlayer2.spotify" }), false);
+    assert.equal(playing(browser, { ...player, metadata: { "xesam:url": "file:///music.flac" } }), false);
+    const firefox = { class: "org.mozilla.firefox", title: "Movie - Mozilla Firefox" };
+    const session = { ...player, dbusName: "org.mpris.MediaPlayer2.firefox", trackTitle: "Movie" };
+    assert.equal(playing(firefox, session), true);
+    assert.equal(playing({ ...firefox, title: "Netflix", inhibitingIdle: true }, session), true);
+    assert.equal(playing({ ...firefox, inhibitingIdle: true }, { ...session, isPlaying: false }), false);
+});
+
+test("native media players respect pause, even with a lingering surface inhibitor", () => {
+    const vlc = { class: "org.videolan.VLC", contentType: "video", inhibitingIdle: true };
+    const session = { ...player, dbusName: "org.mpris.MediaPlayer2.vlc", desktopEntry: "vlc", metadata: { "xesam:url": "file:///movie.mkv" } };
+    assert.equal(video.playing({ class: "vlc" }, [session], []), true);
+    assert.equal(video.playing(vlc, [{ ...session, isPlaying: false }, player], []), false);
+    assert.equal(video.playing(vlc, [], []), true);
+    assert.equal(video.playing({ ...vlc, inhibitingIdle: false }, [], []), false);
+    assert.equal(video.playing({ class: "mpv", inhibitingIdle: true }, [], ["Video"]), true);
+    assert.equal(video.playing({ class: "game", inhibitingIdle: true }, [], ["Game"]), false);
+    assert.equal(video.playing({ ...vlc, contentType: "game" }, [session], ["Video"]), false);
+    const music = { ...player, dbusName: "org.mpris.MediaPlayer2.spotify", fullscreen: true };
+    assert.equal(video.playing({ class: "spotify" }, [music], ["Audio", "Player"]), false);
 });

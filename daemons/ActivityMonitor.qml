@@ -13,8 +13,8 @@ Scope {
 
     property bool enabled: true
     property real timeout: 0
-    property bool respectInhibitors: true
-    readonly property bool isIdle: enabled && inputMonitor.isIdle && !controllerTimeout.running
+    property bool respectInhibitors: false
+    readonly property bool isIdle: enabled && inputMonitor.isIdle && !controllerTimeout.recentActivity
 
     IdleMonitor {
         id: inputMonitor
@@ -27,13 +27,20 @@ Scope {
     Timer {
         id: controllerTimeout
 
+        // restart() briefly sets running to false, even on a held button.
+        // Only expiry means the last controller input has timed out.
+        property bool recentActivity: false
+
+        onTriggered: recentActivity = false
         interval: Math.max(1, root.timeout * 1000)
     }
 
     Connections {
         function onActivity(): void {
-            if (root.enabled)
-                controllerTimeout.restart();
+            if (!root.enabled)
+                return;
+            controllerTimeout.recentActivity = true;
+            controllerTimeout.restart();
         }
 
         target: ControllerActivity

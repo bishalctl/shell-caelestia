@@ -32,7 +32,7 @@ class GeneralIdleTimeout : public settings::ObjectNode {
     CONFIG_PROPERTY(QVariant, returnAction, {}, .allowedTypes = settings::unionTypes<QString, QStringList>())
     CONFIG_PROPERTY(bool, inhibitWhenAudio, false)
     CONFIG_PROPERTY(bool, inhibitWhenCharging, false)
-    CONFIG_PROPERTY(bool, respectInhibitors, true)
+    CONFIG_PROPERTY(bool, respectInhibitors, false)
 };
 CONFIG_LIST_TYPE(GeneralIdleTimeout, GeneralIdleTimeoutList)
 
@@ -40,7 +40,7 @@ class GeneralIdle : public settings::ObjectNode {
     CONFIG_NODE(GeneralIdle, settings::ObjectNode)
 
     CONFIG_PROPERTY(bool, lockBeforeSleep, true)
-    CONFIG_PROPERTY(bool, inhibitWhenAudio, true)
+    CONFIG_PROPERTY(bool, inhibitWhenAudio, false)
     CONFIG_PROPERTY(bool, inhibitWhenCharging, false)
     CONFIG_LIST(GeneralIdleTimeoutList, timeouts,
         DEFAULT_ARG({
